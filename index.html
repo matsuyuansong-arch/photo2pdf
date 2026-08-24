@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>照片轉 PDF｜批次壓縮與改名</title>
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#fff; --line:#dfe3e8; --txt:#1c2024; --dim:#6b7280;
+  --accent:#2f6fed; --accent-t:#fff; --ok:#12805c; --warn:#b45309; --err:#c02626;
+  --chip:#eef1f5;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#14171a; --panel:#1c2024; --line:#2e343b; --txt:#e6e8ea; --dim:#9aa3ad;
+    --accent:#5b8dff; --accent-t:#0d1117; --ok:#3ecf9a; --warn:#e0a44a; --err:#ff7b72; --chip:#252b31; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 80px}
+header h1{font-size:20px;margin:0 0 4px}
+header p{margin:0 0 20px;color:var(--dim);font-size:13px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:14px}
+.panel h2{font-size:14px;margin:0 0 12px;letter-spacing:.02em}
+.grid{display:grid;gap:12px 18px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:820px){.g2,.g3{grid-template-columns:1fr}}
+label.f{display:block;font-size:12px;color:var(--dim);margin-bottom:4px}
+input[type=text],input[type=number],select{width:100%;padding:7px 9px;border:1px solid var(--line);
+  border-radius:6px;background:var(--bg);color:var(--txt);font:inherit;font-size:13px}
+input[type=range]{width:100%}
+button{font:inherit;font-size:13px;padding:8px 16px;border-radius:6px;border:1px solid var(--line);
+  background:var(--panel);color:var(--txt);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-t);font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.sm{padding:5px 10px;font-size:12px}
+#drop{border:2px dashed var(--line);border-radius:10px;padding:34px 20px;text-align:center;
+  background:var(--panel);cursor:pointer;transition:.15s}
+#drop.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+#drop b{display:block;font-size:15px;margin-bottom:4px}
+#drop span{color:var(--dim);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--dim);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tw{max-height:430px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.st{font-size:11.5px;padding:2px 7px;border-radius:20px;background:var(--chip);color:var(--dim);white-space:nowrap}
+.st.ok{color:var(--ok)} .st.err{color:var(--err)} .st.warn{color:var(--warn)}
+.st.run{color:var(--accent)}
+.newname{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.bar{height:5px;background:var(--chip);border-radius:3px;overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sticky{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);
+  margin:0 -18px -16px;padding:14px 18px;border-radius:0 0 10px 10px}
+.hint{font-size:12px;color:var(--dim);margin-top:6px}
+.warnbox{background:color-mix(in srgb,var(--warn) 14%,var(--panel));border:1px solid var(--warn);
+  color:var(--txt);padding:10px 12px;border-radius:8px;font-size:12.5px;margin-bottom:14px}
+code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
+.tok{display:inline-block;margin:2px 6px 2px 0;font-size:11.5px;color:var(--dim)}
+.tok code{cursor:pointer}
+.sum{font-size:12.5px;color:var(--dim)}
+.sum b{color:var(--txt)}
+details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>照片轉 PDF</h1>
+  <p>JPG／HEIC 批次轉 PDF，可指定檔案大小上限與自動改名。全部在瀏覽器本機運算，照片不會上傳到任何伺服器。</p>
+</header>
+
+<div id="nosupport" class="warnbox" style="display:none"></div>
+
+<div id="drop">
+  <b>把照片拖進來，或點這裡選檔</b>
+  <span>支援 JPG / JPEG / PNG / HEIC / HEIF，可一次選整個資料夾內的照片</span>
+  <input type="file" id="picker" multiple accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif" style="display:none">
+</div>
+
+<div class="panel" style="margin-top:14px">
+  <h2>輸出設定</h2>
+  <div class="grid g3">
+    <div>
+      <label class="f">輸出方式</label>
+      <select id="mode">
+        <option value="each">每張照片一個 PDF（批次）</option>
+        <option value="merge">全部合併成一個 PDF</option>
+      </select>
+    </div>
+    <div>
+      <label class="f">壓縮方式</label>
+      <select id="cmode">
+        <option value="size">指定檔案大小上限</option>
+        <option value="quality">固定品質</option>
+      </select>
+    </div>
+    <div id="wrapTarget">
+      <label class="f">目標大小上限</label>
+      <div class="row" style="flex-wrap:nowrap">
+        <input type="number" id="target" value="1" min="0.05" step="0.05">
+        <select id="tunit" style="width:88px">
+          <option value="MB">MB</option>
+          <option value="KB">KB</option>
+        </select>
+      </div>
+    </div>
+    <div id="wrapQuality" style="display:none">
+      <label class="f">JPEG 品質 <span id="qval">80</span></label>
+      <input type="range" id="quality" min="30" max="95" value="80">
+    </div>
+    <div>
+      <label class="f">最長邊上限（px，0 = 不縮）</label>
+      <input type="number" id="maxedge" value="2400" min="0" step="100">
+    </div>
+    <div>
+      <label class="f">頁面尺寸</label>
+      <select id="page">
+        <option value="fit">依照片比例（不留白）</option>
+        <option value="a4auto">A4：橫幅照片自動轉橫向</option>
+        <option value="a4p">A4 直向</option>
+        <option value="a4l">A4 橫向</option>
+      </select>
+    </div>
+    <div id="wrapMargin" style="display:none">
+      <label class="f">頁面邊界（mm）</label>
+      <input type="number" id="margin" value="10" min="0" max="40" step="1">
+    </div>
+  </div>
+  <div class="hint" id="modeHint"></div>
+</div>
+
+<div class="panel">
+  <h2>批次改名</h2>
+  <div class="grid g3">
+    <div style="grid-column:span 2">
+      <label class="f">檔名格式</label>
+      <input type="text" id="pattern" value="{name}">
+    </div>
+    <div>
+      <label class="f">排序依據</label>
+      <select id="sort">
+        <option value="name">檔名（自然排序）</option>
+        <option value="mtime">檔案修改時間</option>
+        <option value="added">加入順序</option>
+      </select>
+    </div>
+    <div>
+      <label class="f">起始序號</label>
+      <input type="number" id="start" value="1" min="0" step="1">
+    </div>
+    <div>
+      <label class="f">序號補零位數</label>
+      <input type="number" id="pad" value="3" min="1" max="6" step="1">
+    </div>
+    <div>
+      <label class="f">合併模式的檔名</label>
+      <input type="text" id="mergename" value="照片合併_{roc}">
+    </div>
+  </div>
+  <div style="margin-top:8px">
+    <span class="tok">可用代號（點一下插入）：</span>
+    <span class="tok"><code data-tok="{n}">{n}</code> 序號</span>
+    <span class="tok"><code data-tok="{name}">{name}</code> 原檔名</span>
+    <span class="tok"><code data-tok="{roc}">{roc}</code> 民國日期 1150824</span>
+    <span class="tok"><code data-tok="{date}">{date}</code> 西元日期 20260824</span>
+    <span class="tok"><code data-tok="{time}">{time}</code> 時間 1730</span>
+    <span class="tok"><code data-tok="{total}">{total}</code> 總張數</span>
+  </div>
+  <div class="hint">範例：<code>市集收據_{roc}-{n}</code> → 市集收據_1150824-001.pdf。表格內的新檔名可以直接點進去手動修改。</div>
+</div>
+
+<div class="panel">
+  <h2>照片清單 <span class="sum" id="count"></span></h2>
+  <div class="tw">
+  <table>
+    <thead><tr>
+      <th style="width:34px">#</th><th>原檔名</th><th>新檔名</th>
+      <th class="num">原始</th><th class="num">結果</th><th class="num">品質</th><th style="width:96px">狀態</th><th style="width:30px"></th>
+    </tr></thead>
+    <tbody id="rows"><tr><td colspan="8" style="color:var(--dim);padding:18px;text-align:center">尚未加入照片</td></tr></tbody>
+  </table>
+  </div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="sum" id="status">閒置</div>
+
+  <div class="sticky">
+    <div class="row">
+      <button class="primary" id="run" disabled>開始轉換</button>
+      <button id="stop" disabled>停止</button>
+      <button id="dlzip" disabled>下載 ZIP</button>
+      <button id="dlone" disabled>下載 PDF</button>
+      <button id="clear">清空清單</button>
+      <span style="flex:1"></span>
+      <button class="sm" id="expcfg">匯出設定</button>
+      <button class="sm" id="impcfg">匯入設定</button>
+      <input type="file" id="cfgfile" accept="application/json,.json" style="display:none">
+    </div>
+  </div>
+</div>
+
+<details class="panel">
+  <summary>使用說明與注意事項</summary>
+  <div style="margin-top:10px;font-size:13px;color:var(--dim)">
+    <p><b>檔案大小怎麼壓到指定值：</b>先依「最長邊上限」縮圖，再用二分搜尋找出剛好塞得進目標大小的 JPEG 品質。如果縮到最低品質（30）還是超過，會再自動降解析度重試，最多五輪。真的壓不下去會標成橘色「超出」，並顯示實際大小。</p>
+    <p><b>要壓到 1MB 以下：</b>維持預設即可（每張一個 PDF、上限 1MB、最長邊 2400px）。一般手機照片壓到 1MB 品質仍可接受；掃描文件建議把最長邊調到 1600–2000。</p>
+    <p><b>合併模式的大小上限</b>是整份 PDF 的總和，會依每張照片的像素比例分配額度。</p>
+    <p><b>HEIC：</b>Chrome 不能原生解 HEIC，本站內建 libheif（WASM）在本機解碼，第一次遇到 HEIC 會多花幾秒載入解碼器。</p>
+    <p><b>隱私：</b>照片完全不會離開這台電腦，沒有任何上傳。設定值存在瀏覽器 localStorage，可用「匯出設定」備份。</p>
+    <p><b>已知限制：</b>iPhone 直式 HEIC 的旋轉標記由 libheif 處理，尚未用實機拍攝的旋轉照片驗證過，如果發現轉出來躺著，請回報。</p>
+  </div>
+</details>
+
+<p class="sum" style="text-align:center;margin-top:20px">
+  本機運算，不上傳。解碼使用 <a href="https://github.com/catdad-experiments/libheif-js" target="_blank" rel="noopener">libheif-js</a>（LGPL-3.0）。
+</p>
+</div>
+
+<script id="workerSrc" type="text/plain">
+let heifPromise = null;
+function loadHeif(url){
+  if(!heifPromise){
+    heifPromise = (async ()=>{
+      try{ importScripts(url); }
+      catch(e){ throw new Error('HEIC 解碼器載入失敗：'+e.message); }
+      let m = self.libheif;
+      if(!m) throw new Error('HEIC 解碼器載入後找不到 libheif');
+      // 打包版匯出的是工廠函式，呼叫後才拿到模組（部分版本回傳 Promise）
+      if(typeof m === 'function') m = await m();
+      if(!m || typeof m.HeifDecoder !== 'function') throw new Error('HEIC 解碼器介面不符預期');
+      return m;
+    })();
+  }
+  return heifPromise;
+}
+
+function isHeic(file){
+  const n = (file.name||'').toLowerCase();
+  return /\.(heic|heif)$/.test(n) || file.type==='image/heic' || file.type==='image/heif';
+}
+
+async function decode(file, heifUrl){
+  if(!isHeic(file)){
+    return await createImageBitmap(file, {imageOrientation:'from-image'});
+  }
+  try{
+    const bm = await createImageBitmap(file, {imageOrientation:'from-image'});
+    if(bm && bm.width>0) return bm;
+  }catch(e){ /* Chrome 不支援，往下走 libheif */ }
+
+  const libheif = await loadHeif(heifUrl);
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const dec = new libheif.HeifDecoder();
+  const list = dec.decode(buf);
+  if(!list || !list.length) throw new Error('HEIC 解碼失敗（檔案可能損毀或為不支援的編碼）');
+  const img = list[0];
+  const w = img.get_width(), h = img.get_height();
+  const idata = new ImageData(w, h);
+  await new Promise((res, rej)=>{
+    img.display(idata, d => d ? res() : rej(new Error('HEIF 影像處理失敗')));
+  });
+  try{ list.forEach(i => i.free && i.free()); }catch(e){}
+  return await createImageBitmap(idata);
+}
+
+async function process(file, opts, heifUrl){
+  const bm = await decode(file, heifUrl);
+  const srcW = bm.width, srcH = bm.height;
+  let scale = 1;
+  const longEdge = Math.max(srcW, srcH);
+  if(opts.maxEdge > 0 && longEdge > opts.maxEdge) scale = opts.maxEdge / longEdge;
+
+  let canvas = null, cw = 0, ch = 0, curScale = -1;
+  const draw = (sc)=>{
+    if(sc === curScale) return;
+    cw = Math.max(1, Math.round(srcW*sc));
+    ch = Math.max(1, Math.round(srcH*sc));
+    canvas = new OffscreenCanvas(cw, ch);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0,0,cw,ch);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bm, 0, 0, cw, ch);
+    curScale = sc;
+  };
+  const encode = async (q)=>{
+    const blob = await canvas.convertToBlob({type:'image/jpeg', quality:q});
+    return new Uint8Array(await blob.arrayBuffer());
+  };
+
+  let out;
+  if(!opts.budget){
+    draw(scale);
+    const buf = await encode(opts.quality);
+    out = {buf, w:cw, h:ch, quality:opts.quality};
+  }else{
+    const MINQ = 0.30, MAXQ = 0.95, FLOOR = 320;
+    let last = null;
+    for(let round=0; round<8; round++){
+      draw(scale);
+      const hiBuf = await encode(MAXQ);
+      if(hiBuf.length <= opts.budget){ out = {buf:hiBuf, w:cw, h:ch, quality:MAXQ}; break; }
+      const loBuf = await encode(MINQ);
+      last = {buf:loBuf, w:cw, h:ch, quality:MINQ};
+      if(loBuf.length <= opts.budget){
+        let lo = MINQ, hi = MAXQ, best = last;
+        for(let i=0;i<7;i++){
+          const mid = (lo+hi)/2;
+          const b = await encode(mid);
+          if(b.length <= opts.budget){ best = {buf:b, w:cw, h:ch, quality:mid}; lo = mid; }
+          else hi = mid;
+        }
+        out = best; break;
+      }
+      // 最低品質仍超標：JPEG 大小約與像素數成正比，直接推估該縮到多少
+      let f = Math.sqrt(opts.budget / loBuf.length) * 0.92;
+      f = Math.min(0.9, Math.max(0.35, f));
+      const nextScale = scale * f;
+      if(Math.round(Math.max(srcW, srcH) * nextScale) < FLOOR) break;
+      scale = nextScale;
+    }
+    if(!out){ out = last; out.over = true; }
+  }
+  bm.close && bm.close();
+  return out;
+}
+
+self.onmessage = async (e)=>{
+  const {id, file, opts, heifUrl} = e.data;
+  try{
+    const r = await process(file, opts, heifUrl);
+    self.postMessage({id, ok:true, buf:r.buf.buffer, w:r.w, h:r.h, quality:r.quality, over:!!r.over}, [r.buf.buffer]);
+  }catch(err){
+    self.postMessage({id, ok:false, error: err && err.message ? err.message : String(err)});
+  }
+};
+</script>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const A4W = 595.28, A4H = 841.89, MM = 72/25.4;
+const enc = new TextEncoder();
+
+/* ---------- 工具 ---------- */
+function fmtBytes(n){
+  if(n == null) return '—';
+  if(n < 1024) return n + ' B';
+  if(n < 1024*1024) return (n/1024).toFixed(0) + ' KB';
+  return (n/1024/1024).toFixed(2) + ' MB';
+}
+function safeName(s){
+  return String(s).replace(/[\\/:*?"<>|]/g,'_').replace(/\s+$/,'').replace(/^\.+/,'').slice(0,120) || 'output';
+}
+function natCmp(a,b){
+  return a.localeCompare(b, 'zh-Hant', {numeric:true, sensitivity:'base'});
+}
+function rocDate(d){
+  const y = d.getFullYear() - 1911;
+  return String(y) + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
+}
+
+/* ---------- PDF 產生 ---------- */
+function pageBox(imgW, imgH, mode, marginPt){
+  if(mode === 'fit'){
+    const long = A4H;
+    const s = long / Math.max(imgW, imgH);
+    const W = imgW * s, H = imgH * s;
+    return {W, H, x:0, y:0, w:W, h:H};
+  }
+  let W = A4W, H = A4H;
+  if(mode === 'a4l' || (mode === 'a4auto' && imgW > imgH)){ W = A4H; H = A4W; }
+  const availW = Math.max(1, W - marginPt*2), availH = Math.max(1, H - marginPt*2);
+  const s = Math.min(availW/imgW, availH/imgH);
+  const w = imgW*s, h = imgH*s;
+  return {W, H, x:(W-w)/2, y:(H-h)/2, w, h};
+}
+
+function buildPdf(pages){
+  // pages: [{jpeg:Uint8Array, w, h, box}]
+  const chunks = [];
+  let len = 0;
+  const push = u8 => { chunks.push(u8); len += u8.length; };
+  const put = s => push(enc.encode(s));
+
+  const n = pages.length;
+  const total = 2 + n*3;            // 1 catalog, 2 pages, then 3 objects per page
+  const offsets = new Array(total+1).fill(0);
+  const pageObj = i => 3 + i*3;     // page dict
+  const contObj = i => 4 + i*3;
+  const imgObj  = i => 5 + i*3;
+
+  put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+
+  offsets[1] = len;
+  put('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+  offsets[2] = len;
+  put('2 0 obj\n<< /Type /Pages /Count ' + n + ' /Kids [' +
+      pages.map((_,i)=> pageObj(i)+' 0 R').join(' ') + '] >>\nendobj\n');
+
+  pages.forEach((p, i)=>{
+    const b = p.box;
+    const f = v => (Math.round(v*100)/100).toString();
+    offsets[pageObj(i)] = len;
+    put(pageObj(i) + ' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + f(b.W) + ' ' + f(b.H) +
+        '] /Resources << /XObject << /Im0 ' + imgObj(i) + ' 0 R >> /ProcSet [/PDF /ImageC] >> /Contents ' +
+        contObj(i) + ' 0 R >>\nendobj\n');
+
+    const cs = 'q ' + f(b.w) + ' 0 0 ' + f(b.h) + ' ' + f(b.x) + ' ' + f(b.y) + ' cm /Im0 Do Q\n';
+    offsets[contObj(i)] = len;
+    put(contObj(i) + ' 0 obj\n<< /Length ' + cs.length + ' >>\nstream\n' + cs + 'endstream\nendobj\n');
+
+    offsets[imgObj(i)] = len;
+    put(imgObj(i) + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.jpeg.length + ' >>\nstream\n');
+    push(p.jpeg);
+    put('\nendstream\nendobj\n');
+  });
+
+  const xref = len;
+  let x = 'xref\n0 ' + (total+1) + '\n0000000000 65535 f \n';
+  for(let i=1;i<=total;i++) x += String(offsets[i]).padStart(10,'0') + ' 00000 n \n';
+  put(x);
+  put('trailer\n<< /Size ' + (total+1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+
+  const out = new Uint8Array(len);
+  let o = 0;
+  for(const c of chunks){ out.set(c, o); o += c.length; }
+  return out;
+}
+
+/* ---------- ZIP（store，不再壓縮） ---------- */
+const CRC_T = (()=>{ const t = new Uint32Array(256);
+  for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c = (c&1) ? (0xEDB88320 ^ (c>>>1)) : (c>>>1); t[n]=c>>>0; }
+  return t; })();
+function crc32(u8){ let c = 0xFFFFFFFF;
+  for(let i=0;i<u8.length;i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c>>>8);
+  return (c ^ 0xFFFFFFFF)>>>0; }
+
+function buildZip(entries){
+  const now = new Date();
+  const dosTime = ((now.getHours()<<11) | (now.getMinutes()<<5) | (now.getSeconds()>>1)) & 0xFFFF;
+  const dosDate = (((now.getFullYear()-1980)<<9) | ((now.getMonth()+1)<<5) | now.getDate()) & 0xFFFF;
+  const parts = [], central = [];
+  let offset = 0;
+  for(const e of entries){
+    const nameB = enc.encode(e.name);
+    const crc = crc32(e.data);
+    const lh = new Uint8Array(30 + nameB.length);
+    const dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+    dv.setUint16(8, 0, true); dv.setUint16(10, dosTime, true); dv.setUint16(12, dosDate, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, e.data.length, true); dv.setUint32(22, e.data.length, true);
+    dv.setUint16(26, nameB.length, true); dv.setUint16(28, 0, true);
+    lh.set(nameB, 30);
+    parts.push(lh, e.data);
+
+    const cd = new Uint8Array(46 + nameB.length);
+    const cv = new DataView(cd.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true);
+    cv.setUint16(12, dosTime, true); cv.setUint16(14, dosDate, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, e.data.length, true); cv.setUint32(24, e.data.length, true);
+    cv.setUint16(28, nameB.length, true);
+    cv.setUint32(42, offset, true);
+    cd.set(nameB, 46);
+    central.push(cd);
+    offset += lh.length + e.data.length;
+  }
+  const cdSize = central.reduce((a,c)=>a+c.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+  const all = parts.concat(central, [eocd]);
+  const totalLen = all.reduce((a,c)=>a+c.length, 0);
+  const out = new Uint8Array(totalLen);
+  let o = 0; for(const c of all){ out.set(c, o); o += c.length; }
+  return out;
+}
+
+function download(bytes, filename, mime){
+  const blob = new Blob([bytes], {type: mime});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 4000);
+}
+
+/* ---------- 狀態 ---------- */
+let items = [];      // {file, id, custom, jpeg, w, h, quality, status, err, outSize, over}
+let results = [];    // {name, data}
+let running = false, aborted = false;
+let seq = 0;
+
+const HEIF_URL = new URL('vendor/libheif-bundle.js', location.href).href;
+let workerBlobUrl = null;
+function makeWorker(){
+  if(!workerBlobUrl){
+    workerBlobUrl = URL.createObjectURL(new Blob([$('#workerSrc').textContent], {type:'text/javascript'}));
+  }
+  return new Worker(workerBlobUrl);
+}
+
+/* ---------- 設定 ---------- */
+const FIELDS = ['mode','cmode','target','tunit','quality','maxedge','page','margin','pattern','sort','start','pad','mergename'];
+function readCfg(){ const o = {}; FIELDS.forEach(f => o[f] = $('#'+f).value); return o; }
+function applyCfg(o){ FIELDS.forEach(f => { if(o[f] != null) $('#'+f).value = o[f]; }); syncUI(); }
+function saveCfg(){ try{ localStorage.setItem('photo2pdf.cfg', JSON.stringify(readCfg())); }catch(e){} }
+try{ const s = localStorage.getItem('photo2pdf.cfg'); if(s) applyCfg(JSON.parse(s)); }catch(e){}
+
+function syncUI(){
+  const cmode = $('#cmode').value, mode = $('#mode').value, page = $('#page').value;
+  $('#wrapTarget').style.display  = cmode === 'size' ? '' : 'none';
+  $('#wrapQuality').style.display = cmode === 'size' ? 'none' : '';
+  $('#wrapMargin').style.display  = page === 'fit' ? 'none' : '';
+  $('#qval').textContent = $('#quality').value;
+  $('#modeHint').textContent = mode === 'each'
+    ? (cmode === 'size' ? '每張照片各自壓到 ' + targetLabel() + ' 以下，輸出成獨立 PDF。' : '每張照片一個 PDF，固定品質輸出。')
+    : (cmode === 'size' ? '所有照片合併成一份 PDF，整份總大小壓到 ' + targetLabel() + ' 以下。' : '所有照片合併成一份 PDF，固定品質輸出。');
+  renderNames();
+}
+function targetLabel(){
+  return $('#target').value + ' ' + $('#tunit').value;
+}
+function targetBytes(){
+  const v = parseFloat($('#target').value) || 1;
+  return Math.round(v * ($('#tunit').value === 'MB' ? 1024*1024 : 1024));
+}
+
+/* ---------- 清單與命名 ---------- */
+function sortItems(){
+  const how = $('#sort').value;
+  if(how === 'name') items.sort((a,b)=> natCmp(a.file.name, b.file.name));
+  else if(how === 'mtime') items.sort((a,b)=> (a.file.lastModified||0) - (b.file.lastModified||0));
+  else items.sort((a,b)=> a.seq - b.seq);
+}
+function computeNames(){
+  const pat = $('#pattern').value || '{name}';
+  const start = parseInt($('#start').value,10) || 0;
+  const pad = Math.min(6, Math.max(1, parseInt($('#pad').value,10) || 1));
+  const d = new Date();
+  const date = d.getFullYear() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
+  const time = String(d.getHours()).padStart(2,'0') + String(d.getMinutes()).padStart(2,'0');
+  items.forEach((it, i)=>{
+    if(it.custom){ it.outName = safeName(it.custom); return; }
+    const base = it.file.name.replace(/\.[^.]+$/, '');
+    it.outName = safeName(pat
+      .replace(/\{n\}/g, String(start + i).padStart(pad,'0'))
+      .replace(/\{name\}/g, base)
+      .replace(/\{roc\}/g, rocDate(d))
+      .replace(/\{date\}/g, date)
+      .replace(/\{time\}/g, time)
+      .replace(/\{total\}/g, String(items.length)));
+  });
+  // 撞名處理
+  const seen = new Map();
+  items.forEach(it=>{
+    const k = it.outName.toLowerCase();
+    if(seen.has(k)){ const c = seen.get(k)+1; seen.set(k,c); it.outName = it.outName + '-' + c; }
+    else seen.set(k, 1);
+  });
+}
+function mergeFileName(){
+  const d = new Date();
+  const date = d.getFullYear() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
+  const time = String(d.getHours()).padStart(2,'0') + String(d.getMinutes()).padStart(2,'0');
+  return safeName(($('#mergename').value || '合併')
+    .replace(/\{roc\}/g, rocDate(d)).replace(/\{date\}/g, date)
+    .replace(/\{time\}/g, time).replace(/\{total\}/g, String(items.length))
+    .replace(/\{n\}/g,'').replace(/\{name\}/g,''));
+}
+
+function render(){
+  sortItems();
+  computeNames();
+  const tb = $('#rows');
+  if(!items.length){
+    tb.innerHTML = '<tr><td colspan="8" style="color:var(--dim);padding:18px;text-align:center">尚未加入照片</td></tr>';
+  }else{
+    tb.innerHTML = items.map((it,i)=>{
+      const stCls = it.status==='done' ? (it.over ? 'warn' : 'ok') : it.status==='error' ? 'err' : it.status==='run' ? 'run' : '';
+      const stTxt = it.status==='done' ? (it.over ? '超出上限' : '完成')
+                  : it.status==='error' ? '失敗' : it.status==='run' ? '處理中' : '待處理';
+      return '<tr data-i="'+i+'">' +
+        '<td class="num">'+(i+1)+'</td>' +
+        '<td title="'+esc(it.file.name)+'">'+esc(trunc(it.file.name,34))+'</td>' +
+        '<td class="newname" contenteditable="true" data-edit="'+i+'">'+esc(it.outName)+'</td>' +
+        '<td class="num">'+fmtBytes(it.file.size)+'</td>' +
+        '<td class="num">'+(it.outSize?fmtBytes(it.outSize):'—')+'</td>' +
+        '<td class="num">'+(it.quality?Math.round(it.quality*100):'—')+'</td>' +
+        '<td><span class="st '+stCls+'" title="'+esc(it.err||'')+'">'+stTxt+'</span></td>' +
+        '<td><button class="sm" data-del="'+i+'" style="padding:2px 7px">✕</button></td>' +
+      '</tr>';
+    }).join('');
+  }
+  $('#count').textContent = items.length ? '共 ' + items.length + ' 張，' + fmtBytes(items.reduce((a,b)=>a+b.file.size,0)) : '';
+  $('#run').disabled = !items.length || running;
+  $('#clear').disabled = running;
+  const doneN = items.filter(i=>i.status==='done').length;
+  $('#dlzip').disabled = !(results.length > 1);
+  $('#dlone').disabled = !(results.length === 1);
+  return doneN;
+}
+function renderNames(){ if(items.length) render(); }
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function trunc(s,n){ return s.length>n ? s.slice(0,n-8)+'…'+s.slice(-6) : s; }
+
+/* ---------- 加入檔案 ---------- */
+const ACCEPT = /\.(jpe?g|png|heic|heif)$/i;
+function addFiles(list){
+  const arr = Array.from(list).filter(f => ACCEPT.test(f.name) || /^image\/(jpeg|png|heic|heif)$/.test(f.type));
+  const skipped = list.length - arr.length;
+  arr.forEach(f => items.push({file:f, seq:seq++, status:'idle', custom:null}));
+  results = [];
+  render();
+  setStatus(arr.length + ' 個檔案已加入' + (skipped ? '，略過 ' + skipped + ' 個不支援的檔案' : ''));
+}
+function setStatus(t){ $('#status').textContent = t; }
+
+/* ---------- 轉換 ---------- */
+async function run(){
+  if(running || !items.length) return;
+  if(typeof OffscreenCanvas === 'undefined' || !OffscreenCanvas.prototype.convertToBlob){
+    setStatus('這個瀏覽器不支援 OffscreenCanvas，請改用 Chrome、Edge 或 Safari 16.4 以上。');
+    return;
+  }
+  running = true; aborted = false; results = [];
+  $('#run').disabled = true; $('#stop').disabled = false;
+  $('#dlzip').disabled = true; $('#dlone').disabled = true;
+  items.forEach(it => { it.status='idle'; it.jpeg=null; it.outSize=null; it.quality=null; it.err=null; it.over=false; });
+  render();
+
+  const mode = $('#mode').value;
+  const cmode = $('#cmode').value;
+  const maxEdge = Math.max(0, parseInt($('#maxedge').value,10) || 0);
+  const quality = (parseInt($('#quality').value,10) || 80) / 100;
+  const n = items.length;
+
+  // 預算分配
+  let budgets = new Array(n).fill(0);
+  if(cmode === 'size'){
+    const T = targetBytes();
+    if(mode === 'each'){
+      budgets.fill(Math.max(4096, T - 1400));
+    }else{
+      const overhead = 500 + 620*n;
+      const pool = Math.max(4096*n, T - overhead);
+      // 依原始檔案大小加權分配，讓大圖拿到多一點額度
+      const weights = items.map(it => Math.max(1, it.file.size));
+      const wsum = weights.reduce((a,b)=>a+b, 0);
+      budgets = weights.map(w => Math.max(3072, Math.floor(pool * w / wsum)));
+    }
+  }
+
+  const poolSize = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1), n);
+  const workers = [];
+  let next = 0, done = 0, failed = 0;
+  const t0 = performance.now();
+
+  await new Promise(resolve => {
+    const dispatch = (w)=>{
+      if(aborted || next >= n){
+        if(workers.every(x => x.idle)) resolve();
+        return;
+      }
+      const i = next++;
+      const it = items[i];
+      it.status = 'run'; w.idle = false; w.cur = i;
+      render();
+      w.postMessage({
+        id: i, file: it.file, heifUrl: HEIF_URL,
+        opts: { maxEdge, quality, budget: cmode === 'size' ? budgets[i] : 0 }
+      });
+    };
+    for(let k=0;k<poolSize;k++){
+      const w = makeWorker();
+      w.idle = true;
+      w.onmessage = (e)=>{
+        const {id, ok} = e.data;
+        const it = items[id];
+        if(ok){
+          it.jpeg = new Uint8Array(e.data.buf);
+          it.w = e.data.w; it.h = e.data.h; it.quality = e.data.quality;
+          it.over = e.data.over; it.status = 'done';
+        }else{
+          it.status = 'error'; it.err = e.data.error; failed++;
+        }
+        done++;
+        $('#prog').style.width = (done/n*100) + '%';
+        setStatus('處理中 ' + done + '/' + n + (failed ? '，失敗 ' + failed : ''));
+        w.idle = true;
+        render();
+        dispatch(w);
+      };
+      w.onerror = (err)=>{
+        const it = items[w.cur];
+        if(it && it.status === 'run'){ it.status='error'; it.err = err.message || '背景執行緒錯誤'; failed++; done++; }
+        w.idle = true; render(); dispatch(w);
+      };
+      workers.push(w);
+    }
+    workers.forEach(dispatch);
+  });
+
+  workers.forEach(w => w.terminate());
+
+  // 組 PDF
+  const ok = items.filter(it => it.status === 'done' && it.jpeg);
+  const pageMode = $('#page').value;
+  const marginPt = (parseFloat($('#margin').value) || 0) * MM;
+
+  if(!ok.length){
+    setStatus('沒有任何照片轉換成功。');
+  }else if(mode === 'each'){
+    ok.forEach(it=>{
+      const box = pageBox(it.w, it.h, pageMode, marginPt);
+      const pdf = buildPdf([{jpeg: it.jpeg, w: it.w, h: it.h, box}]);
+      it.outSize = pdf.length;
+      if(cmode === 'size' && pdf.length > targetBytes()) it.over = true;
+      results.push({name: it.outName + '.pdf', data: pdf});
+    });
+    const overN = ok.filter(it => it.over).length;
+    setStatus('完成 ' + ok.length + ' 份 PDF' + (failed ? '，失敗 ' + failed : '') +
+      (overN ? '，其中 ' + overN + ' 份壓不到上限' : '') +
+      '，耗時 ' + ((performance.now()-t0)/1000).toFixed(1) + ' 秒');
+  }else{
+    const pages = ok.map(it => ({jpeg: it.jpeg, w: it.w, h: it.h, box: pageBox(it.w, it.h, pageMode, marginPt)}));
+    const pdf = buildPdf(pages);
+    const over = cmode === 'size' && pdf.length > targetBytes();
+    ok.forEach(it => { it.outSize = null; });
+    results.push({name: mergeFileName() + '.pdf', data: pdf});
+    setStatus('已合併 ' + ok.length + ' 頁，PDF 大小 ' + fmtBytes(pdf.length) +
+      (over ? '（超過設定上限，請調低最長邊上限再試）' : '') +
+      (failed ? '，失敗 ' + failed : '') + '，耗時 ' + ((performance.now()-t0)/1000).toFixed(1) + ' 秒');
+  }
+
+  running = false;
+  $('#stop').disabled = true;
+  render();
+}
+
+/* ---------- 事件 ---------- */
+$('#drop').addEventListener('click', ()=> $('#picker').click());
+$('#picker').addEventListener('change', e => { addFiles(e.target.files); e.target.value=''; });
+['dragenter','dragover'].forEach(ev => document.addEventListener(ev, e=>{
+  e.preventDefault(); $('#drop').classList.add('on');
+}));
+['dragleave','drop'].forEach(ev => document.addEventListener(ev, e=>{
+  e.preventDefault();
+  if(ev === 'drop' || e.relatedTarget === null) $('#drop').classList.remove('on');
+}));
+document.addEventListener('drop', e=>{ if(e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); });
+
+FIELDS.forEach(f => $('#'+f).addEventListener('input', ()=>{ syncUI(); saveCfg(); }));
+
+$('#rows').addEventListener('click', e=>{
+  const d = e.target.closest('[data-del]');
+  if(d && !running){ items.splice(parseInt(d.dataset.del,10),1); results = []; render(); }
+});
+$('#rows').addEventListener('blur', e=>{
+  const t = e.target.closest('[data-edit]');
+  if(t){
+    const i = parseInt(t.dataset.edit,10);
+    const v = t.textContent.trim();
+    items[i].custom = v || null;
+    render();
+  }
+}, true);
+$('#rows').addEventListener('keydown', e=>{
+  if(e.key === 'Enter' && e.target.closest('[data-edit]')){ e.preventDefault(); e.target.blur(); }
+});
+
+document.querySelectorAll('[data-tok]').forEach(el => el.addEventListener('click', ()=>{
+  const inp = $('#pattern');
+  inp.value += el.dataset.tok;
+  inp.dispatchEvent(new Event('input'));
+}));
+
+$('#run').addEventListener('click', run);
+$('#stop').addEventListener('click', ()=>{ aborted = true; setStatus('已要求停止，等待進行中的工作結束…'); });
+$('#clear').addEventListener('click', ()=>{ items = []; results = []; $('#prog').style.width='0'; render(); setStatus('閒置'); });
+$('#dlone').addEventListener('click', ()=>{
+  if(results.length === 1) download(results[0].data, results[0].name, 'application/pdf');
+});
+$('#dlzip').addEventListener('click', ()=>{
+  if(!results.length) return;
+  const zip = buildZip(results.map(r => ({name: r.name, data: r.data})));
+  download(zip, 'photo2pdf_' + rocDate(new Date()) + '.zip', 'application/zip');
+});
+$('#expcfg').addEventListener('click', ()=>{
+  download(enc.encode(JSON.stringify(readCfg(), null, 2)), 'photo2pdf-設定.json', 'application/json');
+});
+$('#impcfg').addEventListener('click', ()=> $('#cfgfile').click());
+$('#cfgfile').addEventListener('change', async e=>{
+  const f = e.target.files[0]; e.target.value = '';
+  if(!f) return;
+  try{ applyCfg(JSON.parse(await f.text())); saveCfg(); setStatus('設定已匯入'); }
+  catch(err){ setStatus('設定檔讀取失敗：' + err.message); }
+});
+
+if(typeof OffscreenCanvas === 'undefined' || !(OffscreenCanvas.prototype && OffscreenCanvas.prototype.convertToBlob)){
+  const b = $('#nosupport');
+  b.style.display = '';
+  b.textContent = '這個瀏覽器不支援 OffscreenCanvas，無法轉換。請改用 Chrome、Edge，或 Safari 16.4 以上版本。';
+}
+syncUI();
+</script>
+</body>
+</html>
