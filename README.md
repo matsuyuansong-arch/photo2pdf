@@ -63,6 +63,7 @@ PDF 本體的額外開銷實測約 730 bytes／單頁、每多一頁約 580 byte
 - 指定資料夾的寫入邏輯：以 OPFS 取得同型別的 `FileSystemDirectoryHandle` 實測，中文檔名寫入後讀回位元組完全一致
 - 不支援分享檔案時會退回下載（實測會走到 fallback）
 - 手機版版面：375px 寬無水平溢出、表格轉卡片、動作列固定在底部、輸入框 16px（避免 iOS 聚焦時自動放大）
+- **手機實機「儲存到相簿」：2026-09-01 由使用者實測成功**（分享面板正常跳出，選「儲存影像」後照片進相簿）
 - 產出的 PDF 可被 macOS Quartz（`qlmanage`）算繪；xref 表每個 offset 逐一比對正確
 - 影像方向以三色測試圖驗證，未上下顛倒或左右鏡射
 - ZIP 通過 `unzip -t`
@@ -70,9 +71,6 @@ PDF 本體的額外開銷實測約 730 bytes／單頁、每多一頁約 580 byte
 
 ## 未驗證
 
-- **iPhone／Android 實機上的「儲存到相簿」**。開發機是 macOS Chrome，
-  `navigator.canShare({files})` 回 false，無法叫出系統分享面板，
-  因此分享面板是否確實出現、「儲存影像」是否真的存進相簿，尚未在實機確認
 - `showDirectoryPicker()` 的實際挑選對話框未跑過（需要使用者手勢），只驗證了選定後的寫入邏輯
 - iPhone 實機拍攝的直式 HEIC 旋轉標記（EXIF/irot）尚未測過
 - Firefox 尚未測試
