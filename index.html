@@ -109,8 +109,8 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
     <div>
       <label class="f">輸出格式</label>
       <select id="format">
+        <option value="jpeg" selected>JPEG（可存進手機相簿）</option>
         <option value="pdf">PDF</option>
-        <option value="jpeg">JPEG（可存進手機相簿）</option>
       </select>
     </div>
     <div>
@@ -244,7 +244,8 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
   <summary>使用說明與注意事項</summary>
   <div style="margin-top:10px;font-size:13px;color:var(--dim)">
     <p><b>檔案大小怎麼壓到指定值：</b>先依「最長邊上限」縮圖，再用二分搜尋找出剛好塞得進目標大小的 JPEG 品質。如果縮到最低品質（30）還是超過，會再自動降解析度重試，最多五輪。真的壓不下去會標成橘色「超出」，並顯示實際大小。</p>
-    <p><b>要壓到 1MB 以下：</b>維持預設即可（每張一個檔案、上限 1MB、最長邊 2400px）。一般手機照片壓到 1MB 品質仍可接受；掃描文件建議把最長邊調到 1600–2000。</p>
+    <p><b>要壓到 1MB 以下：</b>維持預設即可（JPEG、每張一個檔案、上限 1MB、最長邊 2400px）。
+       預設是 JPEG，因為多數上傳系統收的是照片，手機也只有 JPEG 能存進相簿。要 PDF 再自己切。一般手機照片壓到 1MB 品質仍可接受；掃描文件建議把最長邊調到 1600–2000。</p>
     <p><b>合併模式的大小上限</b>是整份 PDF 的總和，會依每張照片的像素比例分配額度。JPEG 沒有合併這個選項。</p>
 
     <p><b>手機要存進相簿：</b>把「輸出格式」選 <b>JPEG</b>，轉完按「儲存到相簿」，系統分享面板跳出來後選<b>「儲存影像」</b>，照片就進相簿了。
@@ -416,7 +417,7 @@ self.onmessage = async (e)=>{
 
 <script>
 'use strict';
-const APP_VERSION = 'v2026.09.01.5'; // @VERSION@ 由 release.sh 自動產生，不要手動改
+const APP_VERSION = 'v2026.09.01.6'; // @VERSION@ 由 release.sh 自動產生，不要手動改
 const $ = s => document.querySelector(s);
 const A4W = 595.28, A4H = 841.89, MM = 72/25.4;
 const enc = new TextEncoder();
@@ -588,8 +589,25 @@ function makeWorker(){
 const FIELDS = ['format','mode','dest','cmode','target','tunit','quality','maxedge','page','margin','pattern','sort','start','pad','mergename'];
 function readCfg(){ const o = {}; FIELDS.forEach(f => o[f] = $('#'+f).value); return o; }
 function applyCfg(o){ FIELDS.forEach(f => { if(o[f] != null) $('#'+f).value = o[f]; }); syncUI(); }
-function saveCfg(){ try{ localStorage.setItem('photo2pdf.cfg', JSON.stringify(readCfg())); }catch(e){} }
-try{ const s = localStorage.getItem('photo2pdf.cfg'); if(s) applyCfg(JSON.parse(s)); }catch(e){}
+/* 設定版本。改動預設值時 +1，並在下面的遷移把該欄位從舊設定裡拿掉，
+   讓 HTML 的新預設生效；其餘設定一律保留。
+   v2（2026-09-01）：預設輸出格式由 PDF 改為 JPEG */
+const CFG_VER = 2;
+function saveCfg(){
+  try{
+    const o = readCfg(); o.__v = CFG_VER;
+    localStorage.setItem('photo2pdf.cfg', JSON.stringify(o));
+  }catch(e){}
+}
+try{
+  const raw = localStorage.getItem('photo2pdf.cfg');
+  if(raw){
+    const o = JSON.parse(raw);
+    if((o.__v || 1) < CFG_VER){ delete o.format; o.__v = CFG_VER; }
+    applyCfg(o);
+    saveCfg();
+  }
+}catch(e){}
 
 function syncUI(){
   const fmt = $('#format').value, cmode = $('#cmode').value, page = $('#page').value;
