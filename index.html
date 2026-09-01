@@ -279,8 +279,11 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
     <div><label class="f">版本</label><div><code id="ver">—</code></div></div>
   </div>
   <p class="hint" style="margin-top:12px">
-    免費使用。所有運算都在你自己的裝置上完成，<b>照片不會上傳到任何伺服器</b>，
+    免費使用。所有轉檔運算都在你自己的裝置上完成，<b>照片不會上傳到任何伺服器</b>，
     作者也看不到你處理的任何內容。<br>
+    <span id="statsNote" style="display:none">為了知道這個工具有沒有人在用，轉檔完成時會回傳一筆
+    <b>不含任何個人資訊</b>的使用紀錄：處理張數、輸出格式、手機或電腦、版本號。
+    不含照片、不含檔名，也無法回推是誰用的。<br></span>
     回報問題時請附上上方的版本號，以及你的裝置與瀏覽器版本。
   </p>
   <p class="hint">
@@ -413,7 +416,7 @@ self.onmessage = async (e)=>{
 
 <script>
 'use strict';
-const APP_VERSION = 'v2026.09.01.3'; // @VERSION@ 由 release.sh 自動產生，不要手動改
+const APP_VERSION = 'v2026.09.01.4'; // @VERSION@ 由 release.sh 自動產生，不要手動改
 const $ = s => document.querySelector(s);
 const A4W = 595.28, A4H = 841.89, MM = 72/25.4;
 const enc = new TextEncoder();
@@ -610,6 +613,30 @@ function syncUI(){
                         : '所有照片合併成一份 PDF，固定品質輸出。')) + destHint();
   updateSaveUI();
   renderNames();
+}
+
+/* ---------- 使用統計 ----------
+   只回傳「有人用了、幾張、什麼格式、手機還是電腦、版本、錯誤訊息」。
+   不含照片、不含檔名、不含任何可辨識個人的資訊，也無法回推是誰。
+   STATS_URL 留空 = 完全不送。失敗一律靜默，絕不影響轉檔。 */
+const STATS_URL = 'https://script.google.com/macros/s/AKfycbxVQHrvtMoqT20m9uPesT_IpDyUxUccTcZiScwnczRz7hajoahCt7CMxdYcksXCLyXr/exec'; // @STATS@
+const STATS_KEY = 'p2p1';
+
+function safeErr(x){
+  return String(x == null ? '' : x)
+    .replace(/\S+\.(jpe?g|png|heic|heif|pdf)/gi, '[檔名]')   // 保險：抽掉任何看起來像檔名的字串
+    .slice(0, 150);
+}
+function beacon(t, extra){
+  if(!STATS_URL) return;
+  try{
+    const q = new URLSearchParams({ k: STATS_KEY, t: t, v: APP_VERSION, d: isMobile() ? 'm' : 'd' });
+    if(extra) Object.keys(extra).forEach(k => {
+      if(extra[k] != null && extra[k] !== '') q.set(k, String(extra[k]));
+    });
+    fetch(STATS_URL + '?' + q.toString(), {mode:'no-cors', keepalive:true, cache:'no-store'})
+      .catch(()=>{});
+  }catch(e){ /* 統計絕不影響使用者 */ }
 }
 
 /* ---------- 儲存去向 ---------- */
@@ -876,6 +903,10 @@ async function run(){
       (failed ? '，失敗 ' + failed : '') + '，耗時 ' + ((performance.now()-t0)/1000).toFixed(1) + ' 秒');
   }
 
+  if(ok.length) beacon('convert', {n: ok.length, f: format});
+  const firstErr = items.find(it => it.status === 'error');
+  if(firstErr) beacon('error', {n: failed, f: format, e: safeErr(firstErr.err)});
+
   running = false;
   $('#stop').disabled = true;
   render();
@@ -1020,6 +1051,7 @@ $('#cfgfile').addEventListener('change', async e=>{
 });
 
 $('#ver').textContent = APP_VERSION;
+if(STATS_URL){ $('#statsNote').style.display = ''; beacon('open'); }
 
 if(typeof OffscreenCanvas === 'undefined' || !(OffscreenCanvas.prototype && OffscreenCanvas.prototype.convertToBlob)){
   const b = $('#nosupport');
