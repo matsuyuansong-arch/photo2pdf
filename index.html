@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>照片轉 PDF｜批次壓縮與改名</title>
+<title>照片轉 PDF／JPEG｜批次壓縮與改名</title>
 <style>
 :root{
   --bg:#f5f6f8; --panel:#fff; --line:#dfe3e8; --txt:#1c2024; --dim:#6b7280;
@@ -64,13 +64,35 @@ code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
 .sum{font-size:12.5px;color:var(--dim)}
 .sum b{color:var(--txt)}
 details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
+.sticky button.wide{flex:1 1 100%}
+@media(max-width:700px){
+  .wrap{padding:16px 12px 96px}
+  .panel{padding:14px}
+  header h1{font-size:18px}
+  thead{display:none}
+  table,tbody,tr,td{display:block;width:100%}
+  tr{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;padding:8px 10px;background:var(--panel)}
+  td{border:none;padding:3px 0;text-align:left}
+  td.num{text-align:left}
+  td::before{content:attr(data-l);color:var(--dim);font-size:11px;display:inline-block;min-width:70px}
+  td:empty{display:none}
+  .tw{max-height:none;overflow:visible;border:none;border-radius:0}
+  .sticky{position:fixed;left:0;right:0;bottom:0;margin:0;border-radius:0;z-index:20;
+    padding:10px 12px;box-shadow:0 -2px 12px rgba(0,0,0,.12)}
+  .sticky .row{gap:8px}
+  .sticky button{flex:1 1 44%;padding:13px 8px;font-size:14px}
+  .sticky button.sm{flex:1 1 44%;font-size:12px;padding:9px 8px}
+  #drop{padding:26px 14px}
+  input[type=text],input[type=number],select{padding:10px 9px;font-size:16px}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <h1>照片轉 PDF</h1>
-  <p>JPG／HEIC 批次轉 PDF，可指定檔案大小上限與自動改名。全部在瀏覽器本機運算，照片不會上傳到任何伺服器。</p>
+  <h1>照片轉 PDF／JPEG</h1>
+  <p>JPG／HEIC 批次轉 PDF 或 JPEG，可指定檔案大小上限與自動改名。手機可直接存進相簿。
+     全部在瀏覽器本機運算，照片不會上傳到任何伺服器。</p>
 </header>
 
 <div id="nosupport" class="warnbox" style="display:none"></div>
@@ -85,10 +107,26 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
   <h2>輸出設定</h2>
   <div class="grid g3">
     <div>
+      <label class="f">輸出格式</label>
+      <select id="format">
+        <option value="pdf">PDF</option>
+        <option value="jpeg">JPEG（可存進手機相簿）</option>
+      </select>
+    </div>
+    <div>
       <label class="f">輸出方式</label>
       <select id="mode">
-        <option value="each">每張照片一個 PDF（批次）</option>
+        <option value="each">每張照片一個檔案（批次）</option>
         <option value="merge">全部合併成一個 PDF</option>
+      </select>
+    </div>
+    <div>
+      <label class="f">儲存方式</label>
+      <select id="dest">
+        <option value="auto">自動（手機存相簿、電腦下載）</option>
+        <option value="album">儲存到相簿（系統分享面板）</option>
+        <option value="folder">指定資料夾（限電腦版 Chrome／Edge）</option>
+        <option value="download">直接下載</option>
       </select>
     </div>
     <div>
@@ -116,7 +154,7 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
       <label class="f">最長邊上限（px，0 = 不縮）</label>
       <input type="number" id="maxedge" value="2400" min="0" step="100">
     </div>
-    <div>
+    <div id="wrapPage">
       <label class="f">頁面尺寸</label>
       <select id="page">
         <option value="fit">依照片比例（不留白）</option>
@@ -189,10 +227,10 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
 
   <div class="sticky">
     <div class="row">
-      <button class="primary" id="run" disabled>開始轉換</button>
+      <button class="primary wide" id="run" disabled>開始轉換</button>
+      <button class="primary" id="save" disabled>儲存</button>
+      <button id="dl" disabled>直接下載</button>
       <button id="stop" disabled>停止</button>
-      <button id="dlzip" disabled>下載 ZIP</button>
-      <button id="dlone" disabled>下載 PDF</button>
       <button id="clear">清空清單</button>
       <span style="flex:1"></span>
       <button class="sm" id="expcfg">匯出設定</button>
@@ -206,11 +244,24 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
   <summary>使用說明與注意事項</summary>
   <div style="margin-top:10px;font-size:13px;color:var(--dim)">
     <p><b>檔案大小怎麼壓到指定值：</b>先依「最長邊上限」縮圖，再用二分搜尋找出剛好塞得進目標大小的 JPEG 品質。如果縮到最低品質（30）還是超過，會再自動降解析度重試，最多五輪。真的壓不下去會標成橘色「超出」，並顯示實際大小。</p>
-    <p><b>要壓到 1MB 以下：</b>維持預設即可（每張一個 PDF、上限 1MB、最長邊 2400px）。一般手機照片壓到 1MB 品質仍可接受；掃描文件建議把最長邊調到 1600–2000。</p>
-    <p><b>合併模式的大小上限</b>是整份 PDF 的總和，會依每張照片的像素比例分配額度。</p>
+    <p><b>要壓到 1MB 以下：</b>維持預設即可（每張一個檔案、上限 1MB、最長邊 2400px）。一般手機照片壓到 1MB 品質仍可接受；掃描文件建議把最長邊調到 1600–2000。</p>
+    <p><b>合併模式的大小上限</b>是整份 PDF 的總和，會依每張照片的像素比例分配額度。JPEG 沒有合併這個選項。</p>
+
+    <p><b>手機要存進相簿：</b>把「輸出格式」選 <b>JPEG</b>，轉完按「儲存到相簿」，系統分享面板跳出來後選<b>「儲存影像」</b>，照片就進相簿了。
+       每一列右邊也有「存」可以單張存。<br>
+       說清楚一點：<b>網頁沒有辦法自己寫進相簿</b>，這是瀏覽器的安全限制，所有網頁工具都一樣。
+       叫出系統分享面板讓你按一下，是網頁能做到最接近的方式。<br>
+       <b>PDF 不能存進相簿</b>——iOS／Android 的相簿只收圖片和影片。選 PDF 時分享面板只會給你「儲存到檔案」。</p>
+
+    <p><b>電腦要指定儲存資料夾：</b>「儲存方式」選「指定資料夾」，按儲存時會請你挑一個資料夾，檔案直接寫進去，不經過下載資料夾。
+       這個功能<b>只有電腦版 Chrome／Edge 支援</b>（File System Access API），手機瀏覽器一律沒有，Safari 也沒有。
+       不支援時會自動退回下載。</p>
+
+    <p><b>儲存方式選「自動」時：</b>手機且瀏覽器支援分享檔案 → 走相簿；其他情況 → 下載。</p>
     <p><b>HEIC：</b>Chrome 不能原生解 HEIC，本站內建 libheif（WASM）在本機解碼，第一次遇到 HEIC 會多花幾秒載入解碼器。</p>
     <p><b>隱私：</b>照片完全不會離開這台電腦，沒有任何上傳。設定值存在瀏覽器 localStorage，可用「匯出設定」備份。</p>
-    <p><b>已知限制：</b>iPhone 直式 HEIC 的旋轉標記由 libheif 處理，尚未用實機拍攝的旋轉照片驗證過，如果發現轉出來躺著，請回報。</p>
+    <p><b>已知限制：</b>iPhone 直式 HEIC 的旋轉標記由 libheif 處理，尚未用實機拍攝的旋轉照片驗證過，如果發現轉出來躺著，請回報。
+       另外 iOS 一次分享太多張可能會失敗，量大時建議分批，或改用「直接下載」拿 ZIP。</p>
   </div>
 </details>
 
@@ -510,22 +561,70 @@ function makeWorker(){
 }
 
 /* ---------- 設定 ---------- */
-const FIELDS = ['mode','cmode','target','tunit','quality','maxedge','page','margin','pattern','sort','start','pad','mergename'];
+const FIELDS = ['format','mode','dest','cmode','target','tunit','quality','maxedge','page','margin','pattern','sort','start','pad','mergename'];
 function readCfg(){ const o = {}; FIELDS.forEach(f => o[f] = $('#'+f).value); return o; }
 function applyCfg(o){ FIELDS.forEach(f => { if(o[f] != null) $('#'+f).value = o[f]; }); syncUI(); }
 function saveCfg(){ try{ localStorage.setItem('photo2pdf.cfg', JSON.stringify(readCfg())); }catch(e){} }
 try{ const s = localStorage.getItem('photo2pdf.cfg'); if(s) applyCfg(JSON.parse(s)); }catch(e){}
 
 function syncUI(){
-  const cmode = $('#cmode').value, mode = $('#mode').value, page = $('#page').value;
+  const fmt = $('#format').value, cmode = $('#cmode').value, page = $('#page').value;
+  // JPEG 沒有「合併成一份」這回事，把該選項關掉
+  const mergeOpt = $('#mode').querySelector('option[value="merge"]');
+  mergeOpt.disabled = fmt === 'jpeg';
+  if(fmt === 'jpeg' && $('#mode').value === 'merge') $('#mode').value = 'each';
+  const mode = $('#mode').value;
+
   $('#wrapTarget').style.display  = cmode === 'size' ? '' : 'none';
   $('#wrapQuality').style.display = cmode === 'size' ? 'none' : '';
-  $('#wrapMargin').style.display  = page === 'fit' ? 'none' : '';
+  $('#wrapPage').style.display    = fmt === 'pdf' ? '' : 'none';
+  $('#wrapMargin').style.display  = (fmt === 'pdf' && page !== 'fit') ? '' : 'none';
   $('#qval').textContent = $('#quality').value;
-  $('#modeHint').textContent = mode === 'each'
-    ? (cmode === 'size' ? '每張照片各自壓到 ' + targetLabel() + ' 以下，輸出成獨立 PDF。' : '每張照片一個 PDF，固定品質輸出。')
-    : (cmode === 'size' ? '所有照片合併成一份 PDF，整份總大小壓到 ' + targetLabel() + ' 以下。' : '所有照片合併成一份 PDF，固定品質輸出。');
+
+  const F = fmt === 'pdf' ? 'PDF' : 'JPEG';
+  $('#modeHint').textContent = (mode === 'each'
+    ? (cmode === 'size' ? '每張照片各自壓到 ' + targetLabel() + ' 以下，輸出成獨立 ' + F + '。'
+                        : '每張照片一個 ' + F + '，固定品質輸出。')
+    : (cmode === 'size' ? '所有照片合併成一份 PDF，整份總大小壓到 ' + targetLabel() + ' 以下。'
+                        : '所有照片合併成一份 PDF，固定品質輸出。')) + destHint();
+  updateSaveUI();
   renderNames();
+}
+
+/* ---------- 儲存去向 ---------- */
+function canShareFiles(){
+  try{
+    if(!navigator.canShare || !navigator.share) return false;
+    return navigator.canShare({files:[new File([new Uint8Array([0])],'t.jpg',{type:'image/jpeg'})]});
+  }catch(e){ return false; }
+}
+function isMobile(){
+  return (navigator.maxTouchPoints || 0) > 0 && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+function effectiveDest(){
+  const d = $('#dest').value;
+  if(d !== 'auto') return d;
+  return (isMobile() && canShareFiles()) ? 'album' : 'download';
+}
+function destHint(){
+  const d = effectiveDest(), fmt = $('#format').value;
+  if(d === 'album'){
+    return fmt === 'jpeg'
+      ? '　儲存時會叫出系統分享面板，選「儲存影像」就進相簿。'
+      : '　注意：PDF 不能存進相簿，分享面板只會給你「儲存到檔案」。要進相簿請把輸出格式改成 JPEG。';
+  }
+  if(d === 'folder') return '　儲存時會請你選一個資料夾，檔案直接寫進去。';
+  return '';
+}
+function saveLabel(){
+  const d = effectiveDest();
+  if(d === 'album')  return '儲存到相簿';
+  if(d === 'folder') return '存到指定資料夾';
+  return results.length > 1 ? '下載 ZIP' : '下載檔案';
+}
+function updateSaveUI(){
+  const btn = $('#save');
+  if(btn) btn.textContent = saveLabel();
 }
 function targetLabel(){
   return $('#target').value + ' ' + $('#tunit').value;
@@ -589,15 +688,17 @@ function render(){
       const stCls = it.status==='done' ? (it.over ? 'warn' : 'ok') : it.status==='error' ? 'err' : it.status==='run' ? 'run' : '';
       const stTxt = it.status==='done' ? (it.over ? '超出上限' : '完成')
                   : it.status==='error' ? '失敗' : it.status==='run' ? '處理中' : '待處理';
+      const one = it.res
+        ? '<button class="sm" data-share="'+i+'" style="padding:2px 8px">'+esc(oneLabel())+'</button> ' : '';
       return '<tr data-i="'+i+'">' +
-        '<td class="num">'+(i+1)+'</td>' +
-        '<td title="'+esc(it.file.name)+'">'+esc(trunc(it.file.name,34))+'</td>' +
-        '<td class="newname" contenteditable="true" data-edit="'+i+'">'+esc(it.outName)+'</td>' +
-        '<td class="num">'+fmtBytes(it.file.size)+'</td>' +
-        '<td class="num">'+(it.outSize?fmtBytes(it.outSize):'—')+'</td>' +
-        '<td class="num">'+(it.quality?Math.round(it.quality*100):'—')+'</td>' +
-        '<td><span class="st '+stCls+'" title="'+esc(it.err||'')+'">'+stTxt+'</span></td>' +
-        '<td><button class="sm" data-del="'+i+'" style="padding:2px 7px">✕</button></td>' +
+        '<td class="num" data-l="#">'+(i+1)+'</td>' +
+        '<td data-l="原檔名" title="'+esc(it.file.name)+'">'+esc(trunc(it.file.name,34))+'</td>' +
+        '<td class="newname" contenteditable="true" data-edit="'+i+'" data-l="新檔名">'+esc(it.outName)+'</td>' +
+        '<td class="num" data-l="原始">'+fmtBytes(it.file.size)+'</td>' +
+        '<td class="num" data-l="結果">'+(it.outSize?fmtBytes(it.outSize):'—')+'</td>' +
+        '<td class="num" data-l="品質">'+(it.quality?Math.round(it.quality*100):'—')+'</td>' +
+        '<td data-l="狀態"><span class="st '+stCls+'" title="'+esc(it.err||'')+'">'+stTxt+'</span></td>' +
+        '<td data-l="">'+one+'<button class="sm" data-del="'+i+'" style="padding:2px 7px">✕</button></td>' +
       '</tr>';
     }).join('');
   }
@@ -605,8 +706,9 @@ function render(){
   $('#run').disabled = !items.length || running;
   $('#clear').disabled = running;
   const doneN = items.filter(i=>i.status==='done').length;
-  $('#dlzip').disabled = !(results.length > 1);
-  $('#dlone').disabled = !(results.length === 1);
+  $('#save').disabled = !results.length || running;
+  $('#dl').disabled   = !results.length || running;
+  updateSaveUI();
   return doneN;
 }
 function renderNames(){ if(items.length) render(); }
@@ -634,11 +736,12 @@ async function run(){
   }
   running = true; aborted = false; results = [];
   $('#run').disabled = true; $('#stop').disabled = false;
-  $('#dlzip').disabled = true; $('#dlone').disabled = true;
-  items.forEach(it => { it.status='idle'; it.jpeg=null; it.outSize=null; it.quality=null; it.err=null; it.over=false; });
+  $('#save').disabled = true; $('#dl').disabled = true;
+  items.forEach(it => { it.status='idle'; it.jpeg=null; it.outSize=null; it.quality=null; it.err=null; it.over=false; it.res=null; });
   render();
 
-  const mode = $('#mode').value;
+  const format = $('#format').value;
+  const mode = format === 'jpeg' ? 'each' : $('#mode').value;
   const cmode = $('#cmode').value;
   const maxEdge = Math.max(0, parseInt($('#maxedge').value,10) || 0);
   const quality = (parseInt($('#quality').value,10) || 80) / 100;
@@ -649,7 +752,8 @@ async function run(){
   if(cmode === 'size'){
     const T = targetBytes();
     if(mode === 'each'){
-      budgets.fill(Math.max(4096, T - 1400));
+      // PDF 外殼實測單頁約 730 bytes，預留 1400；JPEG 直接輸出沒有外殼
+      budgets.fill(Math.max(4096, T - (format === 'pdf' ? 1400 : 0)));
     }else{
       const overhead = 500 + 620*n;
       const pool = Math.max(4096*n, T - overhead);
@@ -721,14 +825,23 @@ async function run(){
     setStatus('沒有任何照片轉換成功。');
   }else if(mode === 'each'){
     ok.forEach(it=>{
-      const box = pageBox(it.w, it.h, pageMode, marginPt);
-      const pdf = buildPdf([{jpeg: it.jpeg, w: it.w, h: it.h, box}]);
-      it.outSize = pdf.length;
-      if(cmode === 'size' && pdf.length > targetBytes()) it.over = true;
-      results.push({name: it.outName + '.pdf', data: pdf});
+      let data, name, mime;
+      if(format === 'pdf'){
+        const box = pageBox(it.w, it.h, pageMode, marginPt);
+        data = buildPdf([{jpeg: it.jpeg, w: it.w, h: it.h, box}]);
+        name = it.outName + '.pdf'; mime = 'application/pdf';
+      }else{
+        data = it.jpeg;
+        name = it.outName + '.jpg'; mime = 'image/jpeg';
+      }
+      it.outSize = data.length;
+      if(cmode === 'size' && data.length > targetBytes()) it.over = true;
+      it.res = {name: name, data: data, mime: mime};
+      results.push(it.res);
     });
     const overN = ok.filter(it => it.over).length;
-    setStatus('完成 ' + ok.length + ' 份 PDF' + (failed ? '，失敗 ' + failed : '') +
+    setStatus('完成 ' + ok.length + ' 份 ' + (format === 'pdf' ? 'PDF' : 'JPEG') +
+      (failed ? '，失敗 ' + failed : '') +
       (overN ? '，其中 ' + overN + ' 份壓不到上限' : '') +
       '，耗時 ' + ((performance.now()-t0)/1000).toFixed(1) + ' 秒');
   }else{
@@ -736,7 +849,7 @@ async function run(){
     const pdf = buildPdf(pages);
     const over = cmode === 'size' && pdf.length > targetBytes();
     ok.forEach(it => { it.outSize = null; });
-    results.push({name: mergeFileName() + '.pdf', data: pdf});
+    results.push({name: mergeFileName() + '.pdf', data: pdf, mime: 'application/pdf'});
     setStatus('已合併 ' + ok.length + ' 頁，PDF 大小 ' + fmtBytes(pdf.length) +
       (over ? '（超過設定上限，請調低最長邊上限再試）' : '') +
       (failed ? '，失敗 ' + failed : '') + '，耗時 ' + ((performance.now()-t0)/1000).toFixed(1) + ' 秒');
@@ -762,6 +875,18 @@ document.addEventListener('drop', e=>{ if(e.dataTransfer && e.dataTransfer.files
 FIELDS.forEach(f => $('#'+f).addEventListener('input', ()=>{ syncUI(); saveCfg(); }));
 
 $('#rows').addEventListener('click', e=>{
+  const sh = e.target.closest('[data-share]');
+  if(sh){
+    const it = items[parseInt(sh.dataset.share,10)];
+    if(!it || !it.res) return;
+    if(effectiveDest() === 'album'){
+      shareFiles([new File([it.res.data], it.res.name, {type: it.res.mime})], '已叫出分享面板：' + it.res.name);
+    }else{
+      download(it.res.data, it.res.name, it.res.mime);
+      setStatus('已下載 ' + it.res.name);
+    }
+    return;
+  }
   const d = e.target.closest('[data-del]');
   if(d && !running){ items.splice(parseInt(d.dataset.del,10),1); results = []; render(); }
 });
@@ -787,14 +912,81 @@ document.querySelectorAll('[data-tok]').forEach(el => el.addEventListener('click
 $('#run').addEventListener('click', run);
 $('#stop').addEventListener('click', ()=>{ aborted = true; setStatus('已要求停止，等待進行中的工作結束…'); });
 $('#clear').addEventListener('click', ()=>{ items = []; results = []; $('#prog').style.width='0'; render(); setStatus('閒置'); });
-$('#dlone').addEventListener('click', ()=>{
-  if(results.length === 1) download(results[0].data, results[0].name, 'application/pdf');
-});
-$('#dlzip').addEventListener('click', ()=>{
+/* ---------- 儲存 ----------
+   navigator.share 與 showDirectoryPicker 都要求「使用者手勢」才能呼叫，
+   所以這兩支在 await 任何東西之前就得先叫出來，順序不能改。 */
+function oneLabel(){ return effectiveDest() === 'album' ? '存' : '↓'; }
+
+function doDownload(){
+  if(results.length === 1){
+    download(results[0].data, results[0].name, results[0].mime);
+    setStatus('已下載 ' + results[0].name);
+  }else if(results.length > 1){
+    const zip = buildZip(results.map(r => ({name: r.name, data: r.data})));
+    download(zip, 'photo2pdf_' + rocDate(new Date()) + '.zip', 'application/zip');
+    setStatus('已下載 ZIP，共 ' + results.length + ' 個檔案');
+  }
+}
+
+async function shareFiles(files, okMsg){
+  if(!(navigator.canShare && navigator.canShare({files}))){
+    setStatus('這台裝置不支援直接分享檔案，改用下載。');
+    doDownload(); return;
+  }
+  try{
+    await navigator.share({files: files});
+    setStatus(okMsg);
+  }catch(e){
+    if(e && e.name === 'AbortError'){ setStatus('已取消。'); return; }
+    setStatus('分享失敗：' + (e && e.message ? e.message : e) + '，改用下載。');
+    doDownload();
+  }
+}
+
+async function saveToFolder(){
+  if(!window.showDirectoryPicker){
+    setStatus('這個瀏覽器不支援指定資料夾（只有電腦版 Chrome／Edge 有），改用下載。');
+    doDownload(); return;
+  }
+  let dir;
+  try{
+    dir = await window.showDirectoryPicker({mode: 'readwrite', startIn: 'pictures'});
+  }catch(e){
+    if(e && e.name === 'AbortError'){ setStatus('已取消選擇資料夾。'); return; }
+    setStatus('無法開啟資料夾選擇：' + (e && e.message ? e.message : e)); return;
+  }
+  let n = 0;
+  try{
+    for(const r of results){
+      const fh = await dir.getFileHandle(r.name, {create: true});
+      const w = await fh.createWritable();
+      await w.write(r.data);
+      await w.close();
+      n++;
+      setStatus('寫入中 ' + n + '/' + results.length + '…');
+    }
+    setStatus('已寫入指定資料夾，共 ' + n + ' 個檔案。');
+  }catch(e){
+    setStatus('寫到第 ' + (n+1) + ' 個檔案時失敗：' + (e && e.message ? e.message : e));
+  }
+}
+
+$('#save').addEventListener('click', ()=>{
   if(!results.length) return;
-  const zip = buildZip(results.map(r => ({name: r.name, data: r.data})));
-  download(zip, 'photo2pdf_' + rocDate(new Date()) + '.zip', 'application/zip');
+  const dest = effectiveDest();
+  if(dest === 'album'){
+    const files = results.map(r => new File([r.data], r.name, {type: r.mime}));
+    const msg = $('#format').value === 'jpeg'
+      ? '已叫出系統分享面板，選「儲存影像」就會進相簿。'
+      : '已叫出系統分享面板（PDF 只能存到「檔案」，不能進相簿）。';
+    shareFiles(files, msg);
+    return;
+  }
+  if(dest === 'folder'){ saveToFolder(); return; }
+  doDownload();
 });
+
+$('#dl').addEventListener('click', doDownload);
 $('#expcfg').addEventListener('click', ()=>{
   download(enc.encode(JSON.stringify(readCfg(), null, 2)), 'photo2pdf-設定.json', 'application/json');
 });
