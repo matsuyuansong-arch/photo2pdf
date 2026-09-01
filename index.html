@@ -208,7 +208,7 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
     <span class="tok"><code data-tok="{time}">{time}</code> 時間 1730</span>
     <span class="tok"><code data-tok="{total}">{total}</code> 總張數</span>
   </div>
-  <div class="hint">範例：<code>市集收據_{roc}-{n}</code> → 市集收據_1150824-001.pdf。表格內的新檔名可以直接點進去手動修改。</div>
+  <div class="hint">範例：<code>文件_{roc}-{n}</code> → 文件_1150901-001.pdf（輸出 JPEG 時副檔名為 .jpg）。表格內的新檔名可以直接點進去手動修改。</div>
 </div>
 
 <div class="panel">
@@ -265,9 +265,29 @@ details summary{cursor:pointer;font-size:12.5px;color:var(--dim)}
   </div>
 </details>
 
-<p class="sum" style="text-align:center;margin-top:20px">
-  本機運算，不上傳。解碼使用 <a href="https://github.com/catdad-experiments/libheif-js" target="_blank" rel="noopener">libheif-js</a>（LGPL-3.0）。
-</p>
+<div class="panel" id="about">
+  <h2>關於這個工具</h2>
+  <p style="margin:0 0 12px;font-size:13px">
+    把手機或相機拍的照片，批次轉成 PDF 或 JPEG，並壓到你指定的檔案大小以內。
+    常見情境是要上傳到有檔案大小限制的系統（例如每張不得超過 1 MB），
+    把上限填成該系統的限制，轉出來的每個檔案都會在限制內。
+  </p>
+  <div class="grid g3">
+    <div><label class="f">作者</label><div>BeiganKing</div></div>
+    <div><label class="f">聯絡信箱</label>
+      <div><a href="mailto:matsuyuansong@gmail.com">matsuyuansong@gmail.com</a></div></div>
+    <div><label class="f">版本</label><div><code id="ver">—</code></div></div>
+  </div>
+  <p class="hint" style="margin-top:12px">
+    免費使用。所有運算都在你自己的裝置上完成，<b>照片不會上傳到任何伺服器</b>，
+    作者也看不到你處理的任何內容。<br>
+    回報問題時請附上上方的版本號，以及你的裝置與瀏覽器版本。
+  </p>
+  <p class="hint">
+    HEIC 解碼使用 <a href="https://github.com/catdad-experiments/libheif-js" target="_blank" rel="noopener">libheif-js</a>（LGPL-3.0）。
+    程式碼公開於 <a href="https://github.com/matsuyuansong-arch/photo2pdf" target="_blank" rel="noopener">GitHub</a>。
+  </p>
+</div>
 </div>
 
 <script id="workerSrc" type="text/plain">
@@ -393,6 +413,7 @@ self.onmessage = async (e)=>{
 
 <script>
 'use strict';
+const APP_VERSION = 'v2026.09.01.3'; // @VERSION@ 由 release.sh 自動產生，不要手動改
 const $ = s => document.querySelector(s);
 const A4W = 595.28, A4H = 841.89, MM = 72/25.4;
 const enc = new TextEncoder();
@@ -997,6 +1018,8 @@ $('#cfgfile').addEventListener('change', async e=>{
   try{ applyCfg(JSON.parse(await f.text())); saveCfg(); setStatus('設定已匯入'); }
   catch(err){ setStatus('設定檔讀取失敗：' + err.message); }
 });
+
+$('#ver').textContent = APP_VERSION;
 
 if(typeof OffscreenCanvas === 'undefined' || !(OffscreenCanvas.prototype && OffscreenCanvas.prototype.convertToBlob)){
   const b = $('#nosupport');
